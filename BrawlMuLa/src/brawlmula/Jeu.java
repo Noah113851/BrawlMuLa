@@ -30,6 +30,9 @@ public class Jeu {
     private long dernierSpawnPiment = System.currentTimeMillis();
     private long derniereVerificationKO = 0L;
     private static final long DELAI_VERIFICATION_KO_MS = 300;
+    private long debutVictoire = 0L;
+    private String texteGagnant = null;
+    private static final long DELAI_WINNER_MS = 2000;
 
     /**
      * Compatibilite : FenetreDeJeu() continue d'ouvrir le Chateau.
@@ -370,8 +373,11 @@ public class Jeu {
         }
     }
 
-    public void rendu(Graphics2D contexte) {
+        public void rendu(Graphics2D contexte) {
         panneauCombat.paint(contexte);
+        if (texteGagnant != null) {
+            dessinerWinner(contexte);
+        }
     }
 
     public void fermer() {
@@ -522,55 +528,87 @@ public class Jeu {
         avatar.gererToucheRelachee(codeTouche);
     }
     
-        private void verifierKO() {
+     private void verifierKO() {
         long maintenant = System.currentTimeMillis();
         if (maintenant - derniereVerificationKO < DELAI_VERIFICATION_KO_MS) {
             return;
         }
         derniereVerificationKO = maintenant;
+
+        // 1. Les joueurs à 0 PV disparaissent
         for (int numero = 1; numero <= mode.getNbJoueurs(); numero++) {
             if (!elimine[numero - 1] && sql.lirePv(numero) <= 0) {
                 elimine[numero - 1] = true;
-                avatarsVisibles[numero - 1] = false;   // le joueur disparaît
+                avatarsVisibles[numero - 1] = false;
             }
         }
+
+        // 2. Combien de camps restent en vie ?
+        int nbVivants = 0;
+        int dernierVivant = 0;
+        int campRestant = -1;
+        boolean plusieursCamps = false;
+        for (int i = 0; i < mode.getNbJoueurs(); i++) {
+            if (elimine[i]) {
+                continue;
+            }
+            nbVivants++;
+            dernierVivant = i + 1;
+            int camp = mode.parEquipes() ? mode.getEquipe(i) : i;
+            if (campRestant == -1) {
+                campRestant = camp;
+            } else if (campRestant != camp) {
+                plusieursCamps = true;
+            }
+        }
+//                System.out.println("[KO] mode=" + mode + " vivants=" + nbVivants
+//                + "/" + mode.getNbJoueurs() + " plusieursCamps=" + plusieursCamps
+//                + " debutVictoire=" + debutVictoire + " texte=" + texteGagnant);
+        // 3. Un seul camp en vie (et au moins un éliminé) : 5 s puis WINNER
+        if (nbVivants > 0 && !plusieursCamps && nbVivants < mode.getNbJoueurs()) {
+            if (debutVictoire == 0L) {
+                debutVictoire = maintenant;
+            } else if (maintenant - debutVictoire >= DELAI_WINNER_MS) {
+                texteGagnant = mode.parEquipes()
+                        ? "ÉQUIPE " + (campRestant + 1)
+                        : "J" + dernierVivant;
+            }
+        } else {
+            debutVictoire = 0L;
+        }
     }
+     
+        private void dessinerWinner(Graphics2D contexte) {
+        Graphics2D g = (Graphics2D) contexte.create();
+        try {
+            int largeur = ConfigurationCarte.LARGEUR;
+            int hauteur = ConfigurationCarte.HAUTEUR;
+            g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
+                    java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+
+            g.setColor(new java.awt.Color(0, 0, 0, 150));
+            g.fillRect(0, 0, largeur, hauteur);
+
+            String titre = "WINNER";
+            g.setFont(new java.awt.Font("SansSerif", java.awt.Font.BOLD, 120));
+            java.awt.FontMetrics fm = g.getFontMetrics();
+            int x = (largeur - fm.stringWidth(titre)) / 2;
+            int y = hauteur / 2;
+            g.setColor(java.awt.Color.BLACK);
+            g.drawString(titre, x + 5, y + 5);
+            g.setColor(new java.awt.Color(255, 200, 40));
+            g.drawString(titre, x, y);
+
+            g.setFont(new java.awt.Font("SansSerif", java.awt.Font.BOLD, 50));
+            fm = g.getFontMetrics();
+            g.setColor(java.awt.Color.WHITE);
+            g.drawString(texteGagnant,
+                    (largeur - fm.stringWidth(texteGagnant)) / 2, y + 80);
+        } finally {
+            g.dispose();
+        }
+    }
+        
 
 }
 
-
-//package brawlmula;
-//
-//import java.awt.Color;
-//import java.awt.Graphics2D;
-//import java.awt.image.BufferedImage;
-//import javax.imageio.ImageIO;
-//
-//public class Jeu {
-//
-//    public Avatar avatar;
-//    private BufferedImage fond;
-//
-//    public Jeu(String nomPerso, String cheminCarte) {
-//        try {
-//            fond = ImageIO.read(getClass().getResource(cheminCarte));
-//        } catch (Exception ex) {
-//            System.err.println("Fond introuvable : " + cheminCarte);
-//        }
-//        avatar = new Avatar(nomPerso, 100);
-//    }
-//
-//    public void miseAJour() {
-//        avatar.miseAJour();
-//    }
-//
-//    public void rendu(Graphics2D g) {
-//        if (fond != null) {
-//            g.drawImage(fond, 0, 0, 960, 540, null);
-//        } else {
-//            g.setColor(Color.BLACK);
-//            g.fillRect(0, 0, 960, 540);
-//        }
-//        avatar.rendu(g);
-//    }
-//}
