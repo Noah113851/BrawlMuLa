@@ -16,6 +16,8 @@ public class Jeu {
     private final PanneauCombat panneauCombat;
     private final Avatar[] avatars; 
     private final boolean[] avatarsVisibles;
+    private int joueurKO = 0;
+    private final boolean[] elimine = new boolean[4];
     private final Reseau reseau;
     private final int indexLocal;
     private final JoueurSQL sql;
@@ -26,6 +28,8 @@ public class Jeu {
     // Second bonus independant : environ toutes les 18 secondes.
     private static final long DELAI_PIMENT_MS = 18000;
     private long dernierSpawnPiment = System.currentTimeMillis();
+    private long derniereVerificationKO = 0L;
+    private static final long DELAI_VERIFICATION_KO_MS = 300;
 
     /**
      * Compatibilite : FenetreDeJeu() continue d'ouvrir le Chateau.
@@ -211,6 +215,7 @@ public class Jeu {
     }
 
     public void miseAJour() {
+        verifierKO();
         // Un seul Timer pilote les plateformes et le personnage local (40 ms par tick).
         panneauCombat.getGestionnairePlateformes().miseAJour(0.040);
         panneauCombat.getGestionnairePlateformes().miseAJour(0.040);
@@ -222,7 +227,7 @@ public class Jeu {
         if (avatar.consommerChute()) {
             long maintenant = System.currentTimeMillis();
             if (maintenant - derniereChute > 1500) {
-                sql.retirerPv(indexLocal + 1, 15);
+                sql.retirerPv(indexLocal + 1, 250);
                 derniereChute = maintenant;
             }
             Plateforme principale = chercherPlateformePrincipale();
@@ -319,10 +324,15 @@ public class Jeu {
                     || index >= avatars.length) {
                 continue;
             }
+            
 
             Avatar distant = avatars[index];
 
             if (distant == null) {
+                continue;
+            }
+            
+           if (elimine[index]) {
                 continue;
             }
 
@@ -510,6 +520,20 @@ public class Jeu {
 
     public void gererToucheRelachee(int codeTouche) {
         avatar.gererToucheRelachee(codeTouche);
+    }
+    
+        private void verifierKO() {
+        long maintenant = System.currentTimeMillis();
+        if (maintenant - derniereVerificationKO < DELAI_VERIFICATION_KO_MS) {
+            return;
+        }
+        derniereVerificationKO = maintenant;
+        for (int numero = 1; numero <= mode.getNbJoueurs(); numero++) {
+            if (!elimine[numero - 1] && sql.lirePv(numero) <= 0) {
+                elimine[numero - 1] = true;
+                avatarsVisibles[numero - 1] = false;   // le joueur disparaît
+            }
+        }
     }
 
 }
